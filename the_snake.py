@@ -10,6 +10,11 @@ SCREEN_WIDTH, SCREEN_HEIGHT = 640, 480
 GRID_SIZE = 20
 GRID_WIDTH = SCREEN_WIDTH // GRID_SIZE
 GRID_HEIGHT = SCREEN_HEIGHT // GRID_SIZE
+BOARD_POSITIONS = frozenset(
+    (x, y)
+    for x in range(0, SCREEN_WIDTH, GRID_SIZE)
+    for y in range(0, SCREEN_HEIGHT, GRID_SIZE)
+)
 
 # Направления движения и допустимые повороты.
 UP = (0, -1)
@@ -71,19 +76,11 @@ class Apple(GameObject):
 
     def randomize_position(self, occupied_positions=()):
         """Разместить яблоко; вернуть False при заполнении поля."""
-        occupied = set(occupied_positions)
-        # Выбор из свободных клеток исключает бесконечный поиск
-        # случайной позиции при заполнении всего игрового поля.
-        free_positions = [
-            (x, y)
-            for x in range(0, SCREEN_WIDTH, GRID_SIZE)
-            for y in range(0, SCREEN_HEIGHT, GRID_SIZE)
-            if (x, y) not in occupied
-        ]
+        free_positions = BOARD_POSITIONS.difference(occupied_positions)
         if not free_positions:
             return False
 
-        self.position = choice(free_positions)
+        self.position = choice(tuple(free_positions))
         return True
 
     def draw(self):
@@ -117,8 +114,8 @@ class Snake(GameObject):
             self.direction = self.next_direction
             self.next_direction = None
 
-    def move(self):
-        """Переместить змейку на одну клетку."""
+    def move(self, apple_position=None):
+        """Переместить змейку и увеличить её при поедании яблока."""
         x, y = self.get_head_position()
         dx, dy = self.direction
 
@@ -128,6 +125,9 @@ class Snake(GameObject):
             (x + dx * GRID_SIZE) % SCREEN_WIDTH,
             (y + dy * GRID_SIZE) % SCREEN_HEIGHT,
         )
+
+        if new_head == apple_position:
+            self.length += 1
 
         self.positions.insert(0, new_head)
         self.last = None
@@ -187,15 +187,11 @@ def main():
         clock.tick(SPEED)
         handle_keys(snake)
         snake.update_direction()
-        snake.move()
+        snake.move(apple.position)
 
         head = snake.get_head_position()
 
         if head == apple.position:
-            # Возвращаем хвост до размещения нового яблока.
-            snake.positions.append(snake.last)
-            snake.length += 1
-            snake.last = None
             if not apple.randomize_position(snake.positions):
                 reset_game(snake, apple)
 
